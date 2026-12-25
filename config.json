@@ -1,0 +1,20 @@
+{
+  "_help": "Rules for turning notes into reminders. Edit and commit; the next daily run uses them.",
+  "maxAgeDays": 180,
+  "listPageKeywords": ["todo", "to do", "to-do", "tasks", "task list", "reminders", "pending", "casual"],
+  "ignorePageKeywords": ["daily briefing", "ai"],
+  "actionVerbs": [
+    "send", "text", "call", "email", "e-mail", "message", "dm", "tell", "ask", "talk", "reply", "respond", "follow up",
+    "reach out", "remind", "invite", "thank", "apologize", "buy", "order", "purchase", "get", "pick up", "return",
+    "cancel", "renew", "register", "sign up", "apply", "submit", "book", "reserve", "schedule", "pay", "venmo",
+    "meet", "finish", "start", "do", "make", "fix", "clean", "transfer", "move", "set up", "setup", "install",
+    "update", "check", "review", "study", "read", "write", "work on", "prepare", "prep", "plan", "share", "post",
+    "print", "find", "research", "look into", "figure out", "organize", "upload", "download", "bring", "take",
+    "go to", "visit", "drop off", "announce", "contact", "confirm", "request", "file", "fill out", "sell", "practice"
+  ],
+  "keywords": ["todo", "to do", "to-do", "remember", "don't forget", "dont forget", "need to", "have to", "must",
+    "deadline", "due", "reminder", "asap", "tmr", "tomorrow", "next week", "by monday", "by tuesday", "by wednesday",
+    "by thursday", "by friday", "by saturday", "by sunday"],
+  "maxWords": 30,
+  "maxBulletDepth": 3
+}
