@@ -1,48 +1,15 @@
 // Daily job: reads every Notion page shared with your integration, pulls reminders
 // out with plain rules (extract.mjs), encrypts them and writes docs/data.enc.json.
 // Needs NOTION_TOKEN and APP_PASSPHRASE in the environment. No AI involved.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { extractFromBlocks, extractFromRow, mergeReminders, matchesKeyword, richText } from './extract.mjs';
-import { encryptJSON } from '../docs/crypto.js';
+import { encryptJSON, decryptJSON } from '../docs/crypto.js';
+import { readQueue, applyQueue } from './apply-done.mjs';
+import { notion } from './notion.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const API = process.env.NOTION_API_BASE || 'https://api.notion.com';
-const VERSION = '2022-06-28';
-const MIN_GAP_MS = Number(process.env.NOTION_MIN_GAP_MS ?? 340); // Notion allows about 3 requests a second
-
-let lastCall = 0;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function notion(token, method, urlPath, body) {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const wait = lastCall + MIN_GAP_MS - Date.now();
-    if (wait > 0) await sleep(wait);
-    lastCall = Date.now();
-    const res = await fetch(API + urlPath, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Notion-Version': VERSION,
-        'Content-Type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (res.ok) return res.json();
-    if (res.status === 429 || res.status >= 500) {
-      const after = Number(res.headers.get('retry-after')) || 2 ** attempt;
-      await sleep(after * 1000);
-      continue;
-    }
-    const text = await res.text();
-    const err = new Error(`Notion ${method} ${urlPath} failed: ${res.status} ${text.slice(0, 300)}`);
-    err.status = res.status;
-    throw err;
-  }
-  throw new Error(`Notion ${method} ${urlPath} kept failing after retries`);
-}
-
 async function searchAll(token) {
   const items = [];
   let cursor;
@@ -87,7 +54,7 @@ function parentId(obj) {
   return p.page_id || p.database_id || p.data_source_id || null;
 }
 
-export async function run({ token, passphrase, config, now = new Date(), log = console.log }) {
+export async function run({ token, passphrase, config, removed = [], now = new Date(), log = console.log }) {
   const all = (await searchAll(token)).filter((o) => !o.archived && !o.in_trash);
   const byId = new Map(all.map((o) => [o.id, o]));
   const pathOf = (obj) => {
@@ -151,7 +118,7 @@ export async function run({ token, passphrase, config, now = new Date(), log = c
 
   const reminders = mergeReminders(found, completed);
   log(`Pages found: ${pages.length}. Scanned: ${scanned}. Older than ${config.maxAgeDays} days: ${skippedOld}. Ignored: ${skippedIgnored}. Reminders: ${reminders.length}.`);
-  const payload = { generatedAt: now.toISOString(), stats: { pages: pages.length, scanned }, reminders };
+  const payload = { generatedAt: now.toISOString(), stats: { pages: pages.length, scanned }, reminders, removed };
   return { payload, box: await encryptJSON(payload, passphrase) };
 }
 
@@ -167,8 +134,29 @@ async function main() {
     process.exit(1);
   }
   const config = JSON.parse(await readFile(path.join(ROOT, 'config.json'), 'utf8'));
-  const { payload, box } = await run({ token, passphrase, config });
-  await writeFile(path.join(ROOT, 'docs', 'data.enc.json'), JSON.stringify(box));
+  const dataPath = path.join(ROOT, 'docs', 'data.enc.json');
+
+  // 1. Cards you marked Done on your phone: remove those lines from Notion first.
+  let previous = null;
+  try {
+    previous = await decryptJSON(JSON.parse(await readFile(dataPath, 'utf8')), passphrase);
+  } catch {
+    previous = null; // first run, or the passphrase changed
+  }
+  const queue = await readQueue(path.join(ROOT, 'queue'));
+  let removed = previous?.removed || [];
+  let clearQueue = false;
+  if (queue.files.length && previous) {
+    ({ removed } = await applyQueue({ token, queue, reminders: previous.reminders || [], removed }));
+    clearQueue = true;
+  } else if (queue.files.length) {
+    console.log('Done queue waits for the next run: no earlier reminder file to match it with yet.');
+  }
+
+  // 2. Read Notion again and write the fresh, encrypted reminder file.
+  const { payload, box } = await run({ token, passphrase, config, removed });
+  await writeFile(dataPath, JSON.stringify(box));
+  if (clearQueue) for (const f of queue.files) await unlink(f);
   const plainOut = process.argv.find((a) => a.startsWith('--plain='));
   if (plainOut) await writeFile(plainOut.slice(8), JSON.stringify(payload, null, 2));
 }

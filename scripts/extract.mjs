@@ -157,6 +157,7 @@ export function extractFromBlocks(page, blocks, config) {
         found.push({
           id: reminderId(text),
           key: normalize(text),
+          block: { id: b.id, kids: !!b.has_children },
           text,
           kind,
           due: mentionDate(rt) || textDate(text, edited),
@@ -224,14 +225,16 @@ export function mergeReminders(found, completed) {
   const byKey = new Map();
   for (const f of found) {
     const prev = byKey.get(f.key);
-    if (!prev || f.edited > prev.edited) byKey.set(f.key, { ...f, copies: (prev?.copies || 0) + 1 });
-    else prev.copies += 1;
+    const blocks = [...(prev?.blocks || []), ...(f.block ? [f.block] : [])];
+    if (!prev || f.edited > prev.edited) byKey.set(f.key, { ...f, blocks, copies: (prev?.copies || 0) + 1 });
+    else { prev.copies += 1; prev.blocks = blocks; }
   }
   const out = [];
   for (const r of byKey.values()) {
     const d = doneAt.get(r.key);
     if (d && d >= r.edited) continue;
-    const { key, ...rest } = r;
+    // blocks: every open copy of this exact text, so Done can remove all of them.
+    const { key, block, ...rest } = r;
     out.push(rest);
   }
   out.sort((a, b) => (b.edited || '').localeCompare(a.edited || ''));

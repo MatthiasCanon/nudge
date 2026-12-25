@@ -11,7 +11,8 @@ It runs on plain code. There is no AI and no Claude usage once it's set up.
 
 ## How it works
 
-1. A free GitHub job runs every morning at 4 AM Central (`.github/workflows/refresh.yml`).
+1. A free GitHub job runs every morning at 4 AM Central (`.github/workflows/refresh.yml`), and also
+   a few minutes after you tap Done if you turned on removing lines from Notion.
 2. It reads every Notion page you shared with your Notion integration, using Notion's official API,
    and finds reminders with simple rules (`scripts/extract.mjs`, settings in `config.json`).
 3. It encrypts the list with your passphrase and saves it as `docs/data.enc.json`.
@@ -76,12 +77,45 @@ tap **•••** → **Connections** → add **Nudge**. You can also do this fr
 2. Type your passphrase.
 3. Tap Share → **Add to Home Screen**. Open it from the Home Screen from now on.
 
+## Optional: tapping Done removes that line from Notion
+
+When this is on, tapping **Done** in the On it tab removes that exact line from Notion, so it
+doesn't come back on the next refresh. It takes a few minutes.
+
+How it works: your phone can't talk to Notion directly, so it saves a tiny file in your repository's
+`queue/` folder holding only the card's code (no note text). That starts the GitHub job, which
+removes the line in Notion and builds a fresh deck.
+
+What gets removed, and what doesn't:
+- Only the line on the card. If your daily pages carried the same line forward, every copy of that
+  exact text goes, so it doesn't come back from an older page.
+- Never a page, and never anything else on the page.
+- A line with other lines nested under it is never deleted, because Notion would delete those too.
+  A to-do like that gets ticked instead. Any other line like that stays where it is.
+- If you edited the line in Notion since the last refresh, it's left alone.
+- Database rows (task databases) stay in Notion.
+
+Getting it back: tap **Undo** on a done card (⋯ → Show cards marked done) within 60 days, and the next
+run puts the line back where it was. Notion's own page version history also keeps old versions
+(7 days on the Free plan, 30 on Plus).
+
+To turn it on:
+1. Notion: open https://www.notion.so/profile/integrations, open Nudge, and under **Capabilities** turn
+   on **Update content**. Save.
+2. GitHub: go to https://github.com/settings/personal-access-tokens/new and make a fine-grained token.
+   Name it Nudge phone. Under **Repository access** choose **Only select repositories** and pick your
+   nudge repository. Under **Permissions → Repository permissions**, set **Contents** to
+   **Read and write**. Leave everything else as is. Generate it and copy it.
+3. iPhone: open Nudge, tap ⋯ → **Remove lines from Notion when I tap Done**, and paste the token.
+
+The token stays on your phone, and it can only change files in that one repository. If you lose
+your phone, delete the token on GitHub. ⋯ → Stop removing lines from Notion turns it off.
+
 ## Good to know
 
 - To refresh right away after editing notes, run the workflow by hand (Actions → Refresh reminders →
   Run workflow; this works in the GitHub iPhone app too), then use ⋯ → Reload reminders.
 - Your swipes live on your phone. ⋯ → Copy backup saves them as text you can paste back later.
-- Marking a card done in Nudge doesn't tick it in Notion. The integration is read only on purpose.
 - If you change a note's wording, Nudge treats it as a new card.
 - GitHub turns off scheduled jobs in repositories with no activity for 60 days. The daily refresh
   commits a new file each day, which keeps it active.
