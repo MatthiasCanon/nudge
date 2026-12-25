@@ -3,6 +3,9 @@ name: Refresh reminders
 on:
   schedule:
     - cron: '0 10 * * *'   # every day at 10:00 UTC (4 AM Central)
+  push:
+    paths:
+      - 'queue/*.json'       # runs within a minute or two when you tap Done in the app
   workflow_dispatch: {}      # lets you run it by hand from the Actions tab
 
 permissions:
@@ -21,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Read Notion and build reminders
+      - name: Apply Done cards, read Notion, build reminders
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           APP_PASSPHRASE: ${{ secrets.APP_PASSPHRASE }}
@@ -30,6 +33,10 @@ jobs:
         run: |
           git config user.name "reminder-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data.enc.json
+          git add -A
           git commit -m "Daily reminder refresh" || echo "No changes"
-          git push
+          # The phone may have added new Done files while this ran; fold them in and retry.
+          for i in 1 2 3 4 5; do
+            git pull --rebase --autostash && git push && break
+            sleep 5
+          done
