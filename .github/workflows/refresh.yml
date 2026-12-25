@@ -1,0 +1,35 @@
+name: Refresh reminders
+
+on:
+  schedule:
+    - cron: '0 10 * * *'   # every day at 10:00 UTC (4 AM Central)
+  workflow_dispatch: {}      # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read Notion and build reminders
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          APP_PASSPHRASE: ${{ secrets.APP_PASSPHRASE }}
+        run: node scripts/fetch-notion.mjs
+      - name: Save the encrypted file
+        run: |
+          git config user.name "reminder-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data.enc.json
+          git commit -m "Daily reminder refresh" || echo "No changes"
+          git push
